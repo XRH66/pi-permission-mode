@@ -1,0 +1,28 @@
+{
+  "name": "pi-permission-mode",
+  "version": "1.0.0",
+  "description": "Session-scoped permission modes (readonly / confirm / full) and a plan mode for Pi.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi-extension"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XRH66/pi-permission-mode.git"
+  },
+  "homepage": "https://github.com/XRH66/pi-permission-mode#readme",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "scripts": {
+    "test": "node --test index.claude.test.mjs"
+  }
+}

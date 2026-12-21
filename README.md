@@ -1,0 +1,34 @@
+# pi-permission-mode
+
+> 按会话切换执行权限（只读 / 逐次确认 / 放行），并提供先规划后动手的计划模式。
+>
+> Session-scoped permission modes (readonly / confirm / full) and a plan mode for Pi.
+
+## 功能
+
+- `/perm [readonly | confirm | full]`：
+  - `readonly`：拦下写文件、改文件、shell 命令、后台任务和会改动东西的 MCP 工具，只留读取、搜索和规划类工具；
+  - `confirm`：只读工具自动放行，其余每次先弹窗问用户；
+  - `full`（默认）：工作区内的操作直接执行。
+- `/plan`：进入只读规划模式，模型先调研并用 `submit_plan` 工具提交方案，用户批准后才解锁编辑。
+- 模式写进会话记录，恢复会话时自动还原；切换不消耗模型 token。
+
+## 安装
+
+```bash
+pi install git:github.com/XRH66/pi-permission-mode
+```
+
+需要 Pi（`@earendil-works/pi-coding-agent`）1.10 或更高版本。在 Windows 11 x64 上开发与测试。
+
+## 开发与测试
+
+用 Node.js 24 自带的测试运行器（直接运行 TypeScript，无需安装依赖）：
+
+```bash
+npm test
+```
+
+## 许可证
+
+[MIT](LICENSE) © 2026 XRH66
