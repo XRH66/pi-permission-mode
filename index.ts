@@ -2,13 +2,19 @@
 // Real session-scoped execution permission gate for @earendil-works/pi-coding-agent >= 1.10.0 on Win11 x64.
 // Modes:
 //   - "readonly": blocks write/edit/bash/powershell/bg_run and mutating tools; allows read/search/planning tools.
+//                 codemode scripts may run (the sandbox reaches nothing but tools), each inner call is checked on its own.
 //   - "confirm":  allows read-only tools automatically; prompts user via ctx.ui.confirm (blockedKind: "permission")
 //                 before executing file writes, edits, shell commands, or mutating MCP/background tools.
 //   - "full":     (default) allows workspace operations directly (dcc-mutex binary asset guard still applies).
 // Controlled via `/perm [readonly|confirm|full]` (zero LLM token cost) and persisted in session JSONL via appendEntry.
+// The mode belongs to the session: going back to an earlier message or forking keeps it.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { lastSessionRecord, recordBeforeFork } from "./sessionRecord.ts";
+import { isMutatingTool } from "./toolKind.ts";
+
+export { isMutatingTool };
 
 export type PermissionMode = "readonly" | "confirm" | "full";
 
@@ -21,47 +27,6 @@ const MODE_LABELS: Record<PermissionMode, string> = {
   full: "完全访问",
 };
 
-// Tools guaranteed to be read-only / non-mutating
-const READ_ONLY_TOOLS = new Set<string>([
-  "read",
-  "grep",
-  "find",
-  "find_files",
-  "ls",
-  "glob",
-  "list_dir",
-  "view_file",
-  "web_search",
-  "search_web",
-  "fetch_content",
-  "submit_plan",
-  "checkpoint_list",
-  "ask_user",
-  "orch_sync_tasks",
-  "emit_progress",
-  "bg_list",
-  "bg_status",
-  "bg_output",
-  "bg_logs",
-  "yield_to_subsessions",
-  "list_sessions",
-  "read_session",
-]);
-
-// Tools that always mutate workspace or execute arbitrary host commands
-const MUTATING_TOOLS = new Set<string>([
-  "write",
-  "edit",
-  "bash",
-  "powershell",
-  "bg_run",
-  "bg_start",
-  "bg_kill",
-  "spawn_session",
-  "send_session_message",
-  "subagent",
-]);
-
 export function normalizeMode(raw: unknown): PermissionMode | null {
   if (typeof raw !== "string") return null;
   const v = raw.trim().toLowerCase();
@@ -71,22 +36,14 @@ export function normalizeMode(raw: unknown): PermissionMode | null {
   return VALID_MODES.has(v as PermissionMode) ? (v as PermissionMode) : null;
 }
 
-export function isMutatingTool(toolName: string): boolean {
-  const name = toolName.trim();
-  if (READ_ONLY_TOOLS.has(name)) return false;
-  if (MUTATING_TOOLS.has(name)) return true;
-  // Heuristic for MCP / extension tools: treat obvious read/list/get/search/inspect tools as read-only
-  const lower = name.toLowerCase();
-  const tail = lower.includes("__") ? lower.slice(lower.lastIndexOf("__") + 2) : lower;
-  if (/^(get|list|read|view|show|find|search|grep|inspect|describe|status|health|check|ping|info)_?/.test(tail)) {
-    return false;
-  }
-  return true;
-}
-
 const CODEMODE_TOOL = "codemode";
 const MAX_APPROVED_PARENTS = 200;
 const CODEMODE_PREVIEW_CHARS = 1200;
+const SESSION_TOOLS = new Set(["spawn_session", "spawn_subsession", "dispatch_relay", "send_session_message"]);
+/** Other extensions say here that they block this call anyway (see sessionToggle.ts and ptc-mode). */
+const TOOL_GATE_CHANNEL = "xh:tool-gate";
+
+const parseMode = (data: { mode?: unknown }): PermissionMode | null => normalizeMode(data.mode);
 
 function summarizeToolAction(toolName: string, input: Record<string, unknown>): string {
   if (toolName === CODEMODE_TOOL) {
@@ -109,7 +66,8 @@ function summarizeToolAction(toolName: string, input: Record<string, unknown>): 
     preview = "";
   }
   if (preview.length > 180) preview = preview.slice(0, 180) + "…";
-  return preview ? `${toolName}(${preview})` : toolName;
+  const text = preview ? `${toolName}(${preview})` : toolName;
+  return SESSION_TOOLS.has(toolName) ? `${text}\n\n注意：另一个会话有自己的授权模式（新会话默认「完全访问」），它之后的操作不会在这里确认。` : text;
 }
 
 export default function permissionModeExtension(pi: ExtensionAPI) {
@@ -127,18 +85,35 @@ export default function permissionModeExtension(pi: ExtensionAPI) {
     }
   };
 
-  function restoreMode(ctx: ExtensionContext): void {
-    mode = "full";
-    for (const entry of ctx.sessionManager.getBranch()) {
-      if (entry.type === "custom" && entry.customType === ENTRY_TYPE && entry.data && typeof entry.data === "object") {
-        const parsed = normalizeMode((entry.data as { mode?: unknown }).mode);
-        if (parsed !== null) mode = parsed;
-      }
-    }
-    ctx.ui?.setStatus?.("xh_perm", `${MODE_LABELS[mode]} (${mode})`);
+  const showStatus = (ctx: ExtensionContext): void => ctx.ui?.setStatus?.("xh_perm", `${MODE_LABELS[mode]} (${mode})`);
+
+  function setMode(next: PermissionMode, ctx: ExtensionContext, extra: Record<string, unknown> = {}): void {
+    mode = next;
+    pi.appendEntry(ENTRY_TYPE, { mode, updatedAt: new Date().toISOString(), ...extra });
+    showStatus(ctx);
   }
 
-  pi.on("session_start", async (_event, ctx) => restoreMode(ctx));
+  function restoreMode(ctx: ExtensionContext): void {
+    mode = lastSessionRecord(ctx, ENTRY_TYPE, parseMode) ?? "full";
+    showStatus(ctx);
+  }
+
+  function hintsFor(toolName: string) {
+    return pi.getAllTools?.()?.find((tool) => tool.name === toolName);
+  }
+
+  /** Why another extension would block this call, or null. Its reason is used directly, so a wrong answer can only block. */
+  function blockedElsewhere(toolName: string, ctx: ExtensionContext): string | null {
+    const query: { sessionId: string; toolName: string; reason?: string } = { sessionId: ctx.sessionManager.getSessionId(), toolName };
+    pi.events?.emit?.(TOOL_GATE_CHANNEL, query);
+    return query.reason ?? null;
+  }
+
+  pi.on("session_start", async (event, ctx) => {
+    restoreMode(ctx);
+    const inherited = recordBeforeFork(event, ENTRY_TYPE, parseMode);
+    if (inherited !== null && inherited !== mode) setMode(inherited, ctx);
+  });
   pi.on("session_tree", async (_event, ctx) => restoreMode(ctx));
 
   pi.registerCommand("perm", {
@@ -154,18 +129,14 @@ export default function permissionModeExtension(pi: ExtensionAPI) {
         ctx.ui?.notify?.(`不支持的授权模式「${arg}」，可选：readonly（只读规划）、confirm（标准确认）、full（完全访问）`, "warning");
         return;
       }
-      mode = next;
-      pi.appendEntry(ENTRY_TYPE, { mode, updatedAt: new Date().toISOString() });
-      ctx.ui?.setStatus?.("xh_perm", `${MODE_LABELS[mode]} (${mode})`);
+      setMode(next, ctx);
     },
   });
 
   pi.registerCommand("plan", {
     description: "进入只读规划模式（Plan Mode）：先调研出方案，审批通过后再解锁编辑",
     handler: async (_args, ctx) => {
-      mode = "readonly";
-      pi.appendEntry(ENTRY_TYPE, { mode, updatedAt: new Date().toISOString() });
-      ctx.ui?.setStatus?.("xh_perm", `${MODE_LABELS[mode]} (${mode})`);
+      setMode("readonly", ctx);
     },
   });
 
@@ -212,9 +183,7 @@ export default function permissionModeExtension(pi: ExtensionAPI) {
         };
       }
 
-      mode = targetMode;
-      pi.appendEntry(ENTRY_TYPE, { mode, updatedAt: new Date().toISOString(), planTitle: params.title });
-      ctx.ui?.setStatus?.("xh_perm", `${MODE_LABELS[mode]} (${mode})`);
+      setMode(targetMode, ctx, { planTitle: params.title });
       return {
         content: [
           {
@@ -231,7 +200,8 @@ export default function permissionModeExtension(pi: ExtensionAPI) {
     if (mode === "full") return undefined;
 
     const toolName = String(event.toolName ?? "");
-    if (!isMutatingTool(toolName)) return undefined;
+    if (mode === "readonly" && toolName === CODEMODE_TOOL) return undefined;
+    if (!isMutatingTool(toolName, hintsFor(toolName))) return undefined;
 
     const input = (event.input ?? {}) as Record<string, unknown>;
     const summary = summarizeToolAction(toolName, input);
@@ -244,6 +214,8 @@ export default function permissionModeExtension(pi: ExtensionAPI) {
     }
 
     // mode === "confirm"
+    const elsewhere = blockedElsewhere(toolName, ctx);
+    if (elsewhere !== null) return { block: true, reason: elsewhere };
     const parentId = (event as { parentToolCallId?: unknown }).parentToolCallId;
     if (typeof parentId === "string" && parentId !== "" && approvedParents.has(parentId)) return undefined;
     if (!ctx.hasUI || typeof ctx.ui?.confirm !== "function") {

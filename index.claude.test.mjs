@@ -40,7 +40,7 @@ function setup(answers) {
   const ctx = {
     hasUI: true,
     ui: { confirm: async (title, body) => { prompts.push({ title, body }); return answers.shift() ?? false; }, notify() {}, setStatus() {} },
-    sessionManager: { getBranch: () => [] },
+    sessionManager: { getEntries: () => [], getSessionId: () => "s1" },
   };
   const emit = async (name, event) => { let out; for (const fn of handlers.get(name) ?? []) out = await fn(event, ctx); return out; };
   return { commands, ctx, prompts, emit };

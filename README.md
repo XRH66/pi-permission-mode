@@ -7,17 +7,19 @@
 ## 功能
 
 - `/perm [readonly | confirm | full]`：
-  - `readonly`：拦下写文件、改文件、shell 命令、后台任务和会改动东西的 MCP 工具，只留读取、搜索和规划类工具；
+  - `readonly`：拦下写文件、改文件、shell 命令、后台任务和会改动东西的 MCP 工具，只留读取、搜索和规划类工具；`codemode` 脚本可以跑，脚本里的每一步单独检查；
   - `confirm`：只读工具自动放行，其余每次先弹窗问用户；
   - `full`（默认）：工作区内的操作直接执行。
 - `/plan`：进入只读规划模式，模型先调研并用 `submit_plan` 工具提交方案，用户批准后才解锁编辑。
-- 模式写进会话记录，恢复会话时自动还原；切换不消耗模型 token。
+- 模式写进会话记录，恢复会话、回到更早的消息、分叉时都保持；切换不消耗模型 token。
 
 ## 安装
 
 ```bash
 pi install git:github.com/XRH66/pi-permission-mode
 ```
+
+更新：`pi update git:github.com/XRH66/pi-permission-mode`。改动见 [CHANGELOG.md](CHANGELOG.md)。
 
 需要 Pi（`@earendil-works/pi-coding-agent`）1.10 或更高版本。在 Windows 11 x64 上开发与测试。
 
