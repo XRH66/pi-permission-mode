@@ -23,7 +23,6 @@ const READ_ONLY_TOOLS = new Set<string>([
   "ask_user",
   "request_human_intervention",
   "orch_sync_tasks",
-  "emit_progress",
   "tool_search",
   "mcp_status",
   "bg_list",
