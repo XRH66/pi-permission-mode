@@ -1,3 +1,14 @@
+> **本仓库已停止更新，11 个扩展合并到了 [oxherd-extensions](https://github.com/XRH66/oxherd-extensions)。** 换过去要先卸掉这个，否则会加载两遍：
+>
+> ```bash
+> pi remove git:github.com/XRH66/pi-permission-mode
+> pi install git:github.com/XRH66/oxherd-extensions
+> ```
+>
+> 只想用其中几个，见[新仓库的说明](https://github.com/XRH66/oxherd-extensions#只用其中几个)。
+>
+> This repository is archived. Development continues in [oxherd-extensions](https://github.com/XRH66/oxherd-extensions).
+
 # pi-permission-mode
 
 > 按会话切换执行权限（只读 / 逐次确认 / 放行），并提供先规划后动手的计划模式。
