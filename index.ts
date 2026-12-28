@@ -1,4 +1,4 @@
-// starter-slice1/extensions/permission-mode/index.ts
+// extensions/permission-mode/index.ts
 // Real session-scoped execution permission gate for @earendil-works/pi-coding-agent >= 1.10.0 on Win11 x64.
 // Modes:
 //   - "readonly": blocks write/edit/bash/powershell/bg_run and mutating tools; allows read/search/planning tools.
@@ -49,7 +49,7 @@ function summarizeToolAction(toolName: string, input: Record<string, unknown>): 
   if (toolName === CODEMODE_TOOL) {
     const code = String(input.code ?? input.script ?? "").trim();
     const shown = code.length > CODEMODE_PREVIEW_CHARS ? code.slice(0, CODEMODE_PREVIEW_CHARS) + "\n…（已截断）" : code;
-    return `codemode 脚本（批准后脚本里的写入与命令不再逐个确认）：\n${shown || "(empty script)"}`;
+    return `codemode 脚本（批准后，脚本中的写入与命令不再逐个确认）：\n${shown || "(empty script)"}`;
   }
   if (toolName === "bash" || toolName === "powershell" || toolName === "bg_run") {
     const cmd = String(input.command ?? input.cmd ?? "").trim();
@@ -67,7 +67,7 @@ function summarizeToolAction(toolName: string, input: Record<string, unknown>): 
   }
   if (preview.length > 180) preview = preview.slice(0, 180) + "…";
   const text = preview ? `${toolName}(${preview})` : toolName;
-  return SESSION_TOOLS.has(toolName) ? `${text}\n\n注意：另一个会话有自己的授权模式（新会话默认「完全访问」），它之后的操作不会在这里确认。` : text;
+  return SESSION_TOOLS.has(toolName) ? `${text}\n\n注意：目标会话使用自己的授权模式（新会话默认为“完全访问”），其后续操作不会在此处确认。` : text;
 }
 
 export default function permissionModeExtension(pi: ExtensionAPI) {
@@ -126,7 +126,7 @@ export default function permissionModeExtension(pi: ExtensionAPI) {
       }
       const next = normalizeMode(arg);
       if (next === null) {
-        ctx.ui?.notify?.(`不支持的授权模式「${arg}」，可选：readonly（只读规划）、confirm（标准确认）、full（完全访问）`, "warning");
+        ctx.ui?.notify?.(`不支持的授权模式“${arg}”，可选：readonly（只读规划）、confirm（标准确认）、full（完全访问）`, "warning");
         return;
       }
       setMode(next, ctx);
@@ -134,7 +134,7 @@ export default function permissionModeExtension(pi: ExtensionAPI) {
   });
 
   pi.registerCommand("plan", {
-    description: "进入只读规划模式（Plan Mode）：先调研出方案，审批通过后再解锁编辑",
+    description: "进入只读规划模式（Plan Mode）：先制定方案，审批通过后解锁编辑",
     handler: async (_args, ctx) => {
       setMode("readonly", ctx);
     },
@@ -166,7 +166,7 @@ export default function permissionModeExtension(pi: ExtensionAPI) {
           : "";
       const body =
         `${params.summary}\n\n执行步骤：\n${stepsText}${filesText}\n\n` +
-        `批准后将自动把授权模式切换为「${MODE_LABELS[targetMode]} (${targetMode})」并开始执行。`;
+        `批准后，授权模式将切换为“${MODE_LABELS[targetMode]} (${targetMode})”并开始执行。`;
 
       if (!ctx.hasUI || typeof ctx.ui?.confirm !== "function") {
         return {
@@ -227,7 +227,7 @@ export default function permissionModeExtension(pi: ExtensionAPI) {
 
     const approved = await ctx.ui.confirm(
       `确认执行：${toolName}`,
-      `当前授权模式为「标准确认」，Agent 请求执行以下操作：\n\n${summary}\n\n是否允许本次执行？`,
+      `当前授权模式为“标准确认”，智能体请求执行以下操作：\n\n${summary}\n\n是否允许本次执行？`,
       { blockedKind: "permission" },
     );
     if (!approved) {

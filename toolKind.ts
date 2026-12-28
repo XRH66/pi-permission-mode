@@ -1,4 +1,4 @@
-// starter-slice1/extensions/permission-mode/toolKind.ts
+// extensions/permission-mode/toolKind.ts
 // Decides whether a tool call can change something. Unknown tools count as changing, so a miss costs a question, not a file.
 
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";

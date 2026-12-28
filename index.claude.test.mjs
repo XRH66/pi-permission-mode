@@ -1,5 +1,5 @@
-// starter-slice1/extensions/permission-mode/index.claude.test.mjs
-// 标准确认模式下 codemode 脚本只确认一次。Run: node --test starter-slice1/extensions/permission-mode/index.claude.test.mjs
+// extensions/permission-mode/index.claude.test.mjs
+// 标准确认模式下 codemode 脚本只确认一次。Run: node --test extensions/permission-mode/index.claude.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";

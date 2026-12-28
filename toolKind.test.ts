@@ -1,4 +1,4 @@
-// starter-slice1/extensions/permission-mode/toolKind.test.ts
+// extensions/permission-mode/toolKind.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isMutatingTool } from "./toolKind.ts";
